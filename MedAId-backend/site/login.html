@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MedAId — Connexion</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="viz-root login-page">
+  <main>
+    <form id="login-form" class="card login-card" novalidate>
+      <div class="brand">MedAId</div>
+      <h1>Connexion</h1>
+      <label class="field">
+        <span>Adresse e-mail</span>
+        <input type="email" id="email" autocomplete="username" required>
+      </label>
+      <label class="field">
+        <span>Mot de passe</span>
+        <input type="password" id="password" autocomplete="current-password" required>
+      </label>
+      <p id="error" class="error" role="alert" hidden></p>
+      <button class="primary" type="submit" id="submit">Se connecter</button>
+      <p class="muted small">Pas encore de compte ? Il est créé par l’administrateur de MedAId.</p>
+    </form>
+  </main>
+  <script src="common.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>

@@ -8,9 +8,21 @@ USE medaid;
 CREATE TABLE users (
   id            INT AUTO_INCREMENT PRIMARY KEY,
   email         VARCHAR(255) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,              -- bcrypt hash, never plain text (T9)
+  password_hash VARCHAR(255) NOT NULL,              -- PBKDF2-SHA256 hash, never plain text (T9)
   role          ENUM('user','caregiver','admin') NOT NULL DEFAULT 'user',
+  name          VARCHAR(100) NULL,
+  active        BOOLEAN NOT NULL DEFAULT TRUE,      -- deactivated accounts cannot sign in
   created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Signed-in browsers. The cookie holds a random token; only its SHA-256 is stored.
+CREATE TABLE sessions (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  token_hash  CHAR(64) NOT NULL UNIQUE,
+  user_id     INT NOT NULL,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at  DATETIME NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
 -- One row per bracelet. The token is hashed like a password.

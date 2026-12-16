@@ -1,8 +1,6 @@
 "use strict";
-
-// Opened through the backend (http://<pc>:8000/) the API is on the same origin.
-// Opened as a local file, fall back to the default dev address.
-const API = location.protocol.startsWith("http") ? "" : "http://localhost:8000";
+// Dashboard. Needs common.js (api, $, parseUtc, initPage). Opened through the backend:
+// http://<pc>:8000/ - the API is on the same origin and the session cookie is sent with it.
 
 // Range (seconds) -> how often the charts reload (ms)
 const RANGES = { 900: 5000, 3600: 5000, 21600: 15000, 86400: 30000, 604800: 60000 };
@@ -21,20 +19,17 @@ const ALERT_TYPES = {
 
 const params = new URLSearchParams(location.search);
 const state = {
-  device: params.get("device") || localStorage.getItem("medaid.device") || "bracelet-01",
+  device: params.get("device") || localStorage.getItem("medaid.device") || "",
   range: RANGES[params.get("range")] ? Number(params.get("range")) : 3600,
   series: null,
   alerts: [],
 };
 
 // ---------- helpers ----------
-const $ = (id) => document.getElementById(id);
 const nf1 = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const nf2 = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const nf0 = new Intl.NumberFormat("fr-FR");
 
-// The API stores UTC without a "Z": add it so the browser does not read it as local time.
-const parseUtc = (s) => Date.parse(/(Z|[+-]\d\d:\d\d)$/.test(s) ? s : s + "Z");
 const fmtTime = (ms, sec) =>
   new Date(ms).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", ...(sec && { second: "2-digit" }) });
 const fmtDateTime = (ms) =>
@@ -59,16 +54,6 @@ function fmtAlertValue(a) {
   if (a.type === "acc") return `${nf2.format(a.value)} g`;
   if (a.type.startsWith("bpm")) return `${nf0.format(a.value)} BPM`;
   return nf1.format(a.value);
-}
-
-async function api(path, opts) {
-  const r = await fetch(API + path, opts);
-  if (!r.ok) {
-    const e = new Error(`HTTP ${r.status}`);
-    e.status = r.status;
-    throw e;
-  }
-  return r.json();
 }
 
 function tokens() {
@@ -440,12 +425,16 @@ function setError(msg) {
 }
 
 function handleError(e) {
+  if (e.status === 401) return;   // api() is already sending the browser to the sign-in page
   if (e.status === 404) {
-    setError(`Bracelet « ${state.device} » inconnu. Enregistrez-le avec : python register_device.py ${state.device}`);
-    setStatus("error", "Bracelet inconnu");
-  } else {
-    setError("Impossible de joindre le serveur MedAId. Vérifiez que le backend (uvicorn) est lancé.");
+    setError(`Le bracelet « ${state.device} » n’existe pas ou vous n’y avez plus accès.`);
+    setStatus("error", "Accès impossible");
+  } else if (e.status === 0) {
+    setError(e.message);
     setStatus("error", "Serveur injoignable");
+  } else {
+    setError(e.message);
+    setStatus("error", "Erreur");
   }
 }
 
@@ -523,13 +512,9 @@ document.querySelectorAll("[data-range]").forEach((b) => {
   b.addEventListener("click", () => setRange(Number(b.dataset.range)));
 });
 
-$("device").value = state.device;
-$("device-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const d = $("device").value.trim();
-  if (!d) return;
-  state.device = d;
-  localStorage.setItem("medaid.device", d);
+$("device").addEventListener("change", () => {
+  state.device = $("device").value;
+  localStorage.setItem("medaid.device", state.device);
   syncUrl();
   refresh(true);
   refreshLive();
@@ -543,7 +528,36 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
   renderCharts();
 });
 
-buildCharts();
-setRange(state.range);
-refreshLive();
-setInterval(() => { if (!document.hidden) refreshLive(); }, LIVE_MS);
+// ---------- start: sign-in check, then the bracelets this account may see ----------
+const NO_DEVICE_TEXT = {
+  user: "Aucun bracelet n’est associé à votre compte. Demandez à l’administrateur de vous en attribuer un.",
+  caregiver: "Personne ne vous a encore donné accès à ses données. La personne suivie peut vous ajouter " +
+             "depuis « Mon compte », ou l’administrateur depuis la page d’administration.",
+};
+
+async function start() {
+  const me = await initPage(["user", "caregiver"]);
+  const devices = await api("/api/v1/me/devices");
+  if (!devices.length) {
+    $("no-device-text").textContent = NO_DEVICE_TEXT[me.role];
+    $("no-device").hidden = false;
+    return;
+  }
+  $("device").replaceChildren(...devices.map((d) => el("option", { value: d.uid },
+    d.mine ? d.uid : `${d.owner_name || d.owner_email} · ${d.uid}`)));
+  if (!devices.some((d) => d.uid === state.device)) state.device = devices[0].uid;
+  $("device").value = state.device;
+  $("dashboard").hidden = false;
+
+  buildCharts();
+  setRange(state.range);
+  refreshLive();
+  setInterval(() => { if (!document.hidden) refreshLive(); }, LIVE_MS);
+}
+
+start().catch((e) => {
+  if (e.status === 401 || e.message === "redirect") return;
+  document.body.classList.remove("auth-pending");
+  $("no-device-text").textContent = e.message;
+  $("no-device").hidden = false;
+});

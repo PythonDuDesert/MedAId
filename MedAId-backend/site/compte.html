@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MedAId — Mon compte</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="viz-root auth-pending">
+  <header class="topbar">
+    <a class="brand" href="index.html">MedAId</a>
+    <nav id="nav" class="nav" aria-label="Navigation"></nav>
+    <div id="user-menu" class="user-menu"></div>
+  </header>
+
+  <main class="narrow">
+    <h1>Mon compte</h1>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <section class="card">
+      <h2>Profil</h2>
+      <dl class="facts">
+        <dt>Nom</dt><dd id="p-name"></dd>
+        <dt>Adresse e-mail</dt><dd id="p-email"></dd>
+        <dt>Rôle</dt><dd id="p-role"></dd>
+      </dl>
+    </section>
+
+    <!-- Utilisateur: who can see my data (consent, can be withdrawn at any time) -->
+    <section class="card" id="sharing" hidden>
+      <h2>Qui peut voir mes données</h2>
+      <p class="muted">Les accompagnants listés ici voient vos mesures et vos alertes. Vous pouvez retirer un accès à tout moment : il prend fin immédiatement.</p>
+      <table class="table" id="cg-table">
+        <thead><tr><th>Accompagnant</th><th>Adresse e-mail</th><th>Depuis le</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="muted" id="cg-empty">Personne n’a accès à vos données pour l’instant.</p>
+      <form id="cg-form" class="form-row">
+        <label class="field grow">
+          <span>Donner accès à un accompagnant (son adresse e-mail)</span>
+          <input type="email" id="cg-email" required autocomplete="off">
+        </label>
+        <button type="submit" class="primary">Donner l’accès</button>
+      </form>
+    </section>
+
+    <!-- Accompagnant: the people I follow -->
+    <section class="card" id="following" hidden>
+      <h2>Personnes que vous suivez</h2>
+      <table class="table" id="fw-table">
+        <thead><tr><th>Personne</th><th>Bracelet</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="muted" id="fw-empty">Personne ne vous a encore donné accès à ses données.</p>
+    </section>
+
+    <section class="card">
+      <h2>Changer de mot de passe</h2>
+      <form id="pw-form" class="form-grid">
+        <label class="field">
+          <span>Mot de passe actuel</span>
+          <input type="password" id="pw-current" autocomplete="current-password" required>
+        </label>
+        <label class="field">
+          <span>Nouveau mot de passe (12 caractères minimum)</span>
+          <input type="password" id="pw-new" autocomplete="new-password" minlength="12" required>
+        </label>
+        <label class="field">
+          <span>Confirmez le nouveau mot de passe</span>
+          <input type="password" id="pw-confirm" autocomplete="new-password" minlength="12" required>
+        </label>
+        <div><button type="submit" class="primary">Changer le mot de passe</button></div>
+      </form>
+    </section>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="compte.js"></script>
+</body>
+</html>

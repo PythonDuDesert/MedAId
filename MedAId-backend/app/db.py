@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 from dotenv import load_dotenv
 from sqlalchemy import (Boolean, DateTime, Enum, Float, ForeignKey, Integer, BigInteger,
-                        SmallInteger, String, UniqueConstraint, Index, create_engine)
+                        SmallInteger, String, UniqueConstraint, Index, create_engine, inspect, text)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
 load_dotenv()
@@ -37,7 +37,19 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[str] = mapped_column(Enum("user", "caregiver", "admin", name="role"), default="user")
+    name: Mapped[str | None] = mapped_column(String(100))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class UserSession(Base):
+    """A signed-in browser. The cookie holds a random token; only its SHA-256 is stored."""
+    __tablename__ = "sessions"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
 
 
 class Device(Base):
@@ -84,8 +96,25 @@ class Consent(Base):
     __table_args__ = (UniqueConstraint("user_id", "caregiver_id", name="uq_pair"),)
 
 
+# Columns added after the first version: create_all() never alters an existing table,
+# so databases created before them (e.g. an existing medaid.db) get them here.
+_ADDED_COLUMNS = {
+    "users": {
+        "name": "VARCHAR(100) NULL",
+        "active": "BOOLEAN NOT NULL DEFAULT 1",
+    },
+}
+
+
 def init_db():
     Base.metadata.create_all(engine)
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table, cols in _ADDED_COLUMNS.items():
+            have = {c["name"] for c in insp.get_columns(table)}
+            for col, ddl in cols.items():
+                if col not in have:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}"))
 
 
 def get_db():

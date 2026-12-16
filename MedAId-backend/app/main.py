@@ -12,14 +12,15 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
-from .db import Alert, Device, Measure, get_db, init_db, utcnow
+from .auth import current_user, device_for, router as auth_router, visible_devices
+from .db import Alert, Device, Measure, User, get_db, init_db, utcnow
 
 # Alert thresholds (P3: ~2.5 g; F1: extreme BPM) - tune after breadboard tests
 ACC_ALERT_G = float(os.getenv("ACC_ALERT_G", 2.5))
 BPM_HIGH = int(os.getenv("BPM_HIGH", 150))
 BPM_LOW = int(os.getenv("BPM_LOW", 40))
 
-app = FastAPI(title="MedAId API", version="0.1.0")
+app = FastAPI(title="MedAId API", version="0.2.0")
 
 # Let the website (other origin/port) call the API. Restrict in production.
 app.add_middleware(
@@ -28,6 +29,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+app.include_router(auth_router)
 
 
 @app.on_event("startup")
@@ -45,13 +49,6 @@ def to_naive_utc(dt: datetime) -> datetime:
     if dt.tzinfo is not None:
         dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
     return dt
-
-
-def get_device_by_uid(db: Session, uid: str) -> Device:
-    dev = db.scalar(select(Device).where(Device.device_uid == uid))
-    if not dev:
-        raise HTTPException(404, f"Unknown device '{uid}'")
-    return dev
 
 
 def authenticate_device(
@@ -139,7 +136,8 @@ def ingest(
 
 
 # ---------- website -> server (read) ----------
-# TODO (January, F11/F12/F16): protect these with user login (JWT) + role/consent checks.
+# Every route below needs a signed-in user who may see this bracelet (see auth.py):
+# its wearer, or a caregiver the wearer gave access to. Otherwise: 401 / 404.
 
 @app.get("/api/v1/devices/{uid}/measures", response_model=list[MeasureOut])
 def list_measures(
@@ -147,9 +145,10 @@ def list_measures(
     since: datetime | None = Query(None, description="default: last 1 h"),
     until: datetime | None = None,
     limit: int = Query(2000, le=10000),
+    user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
-    dev = get_device_by_uid(db, uid)
+    dev = device_for(db, user, uid)
     since = to_naive_utc(since) if since else utcnow() - timedelta(hours=1)
     q = select(Measure).where(Measure.device_id == dev.id, Measure.t >= since)
     if until:
@@ -159,8 +158,8 @@ def list_measures(
 
 
 @app.get("/api/v1/devices/{uid}/latest", response_model=MeasureOut | None)
-def latest(uid: str, db: Session = Depends(get_db)):
-    dev = get_device_by_uid(db, uid)
+def latest(uid: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    dev = device_for(db, user, uid)
     return db.scalar(select(Measure).where(Measure.device_id == dev.id)
                      .order_by(Measure.t.desc()).limit(1))
 
@@ -171,12 +170,13 @@ def series(
     since: datetime | None = Query(None, description="default: 1 h before `until`"),
     until: datetime | None = Query(None, description="default: now"),
     points: int = Query(900, ge=10, le=5000, description="max points returned"),
+    user: User = Depends(current_user),
     db: Session = Depends(get_db),
 ):
     """Time series for the site's charts, grouped into equal time buckets so that
     any range (15 min ... 7 days) returns at most `points` points.
     Per bucket: BPM avg/min/max, peak acc (falls), mean angle."""
-    dev = get_device_by_uid(db, uid)
+    dev = device_for(db, user, uid)
     until_n = to_naive_utc(until) if until else utcnow()
     since_n = to_naive_utc(since) if since else until_n - timedelta(hours=1)
     if since_n >= until_n:
@@ -234,8 +234,9 @@ def series(
 
 
 @app.get("/api/v1/devices/{uid}/stats")
-def stats(uid: str, hours: int = Query(24, le=24 * 30), db: Session = Depends(get_db)):
-    dev = get_device_by_uid(db, uid)
+def stats(uid: str, hours: int = Query(24, le=24 * 30), user: User = Depends(current_user),
+          db: Session = Depends(get_db)):
+    dev = device_for(db, user, uid)
     since = utcnow() - timedelta(hours=hours)
     r = db.execute(
         select(func.count(Measure.id), func.avg(Measure.bpm), func.min(Measure.bpm),
@@ -251,8 +252,9 @@ def stats(uid: str, hours: int = Query(24, le=24 * 30), db: Session = Depends(ge
 
 @app.get("/api/v1/devices/{uid}/alerts", response_model=list[AlertOut])
 def list_alerts(uid: str, only_open: bool = False, since: datetime | None = None,
-                limit: int = Query(100, le=1000), db: Session = Depends(get_db)):
-    dev = get_device_by_uid(db, uid)
+                limit: int = Query(100, le=1000), user: User = Depends(current_user),
+                db: Session = Depends(get_db)):
+    dev = device_for(db, user, uid)
     q = select(Alert).where(Alert.device_id == dev.id)
     if since:
         q = q.where(Alert.t >= to_naive_utc(since))
@@ -262,9 +264,9 @@ def list_alerts(uid: str, only_open: bool = False, since: datetime | None = None
 
 
 @app.post("/api/v1/alerts/{alert_id}/ack")
-def ack_alert(alert_id: int, db: Session = Depends(get_db)):
+def ack_alert(alert_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     a = db.get(Alert, alert_id)
-    if not a:
+    if not a or not db.scalar(visible_devices(user).where(Device.id == a.device_id)):
         raise HTTPException(404, "Alert not found")
     a.acknowledged = True
     db.commit()

@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MedAId — Administration</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="viz-root auth-pending">
+  <header class="topbar">
+    <a class="brand" href="admin.html">MedAId</a>
+    <nav id="nav" class="nav" aria-label="Navigation"></nav>
+    <div id="user-menu" class="user-menu"></div>
+  </header>
+
+  <main>
+    <div>
+      <h1>Administration</h1>
+      <p class="muted">Comptes, bracelets et accès. L’administrateur gère les droits mais ne voit pas les données de santé.</p>
+    </div>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <!-- ---------- accounts ---------- -->
+    <section class="card">
+      <h2>Comptes</h2>
+      <div class="table-wrap">
+        <table class="table" id="users-table">
+          <thead><tr><th>Nom</th><th>Adresse e-mail</th><th>Rôle</th><th>État</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <h3>Créer un compte</h3>
+      <form id="user-form" class="form-row">
+        <label class="field"><span>Nom</span><input id="u-name" required maxlength="100" autocomplete="off"></label>
+        <label class="field grow"><span>Adresse e-mail</span><input type="email" id="u-email" required autocomplete="off"></label>
+        <label class="field"><span>Rôle</span>
+          <select id="u-role">
+            <option value="user">Utilisateur</option>
+            <option value="caregiver">Accompagnant</option>
+            <option value="admin">Administrateur</option>
+          </select>
+        </label>
+        <label class="field"><span>Mot de passe provisoire</span>
+          <span class="input-with-button">
+            <input id="u-password" required minlength="12" autocomplete="new-password" spellcheck="false">
+            <button type="button" id="u-generate">Générer</button>
+          </span>
+        </label>
+        <button type="submit" class="primary">Créer le compte</button>
+      </form>
+      <p class="muted small">Transmettez le mot de passe provisoire à la personne : elle le changera dans « Mon compte ».</p>
+    </section>
+
+    <!-- ---------- bracelets ---------- -->
+    <section class="card">
+      <h2>Bracelets</h2>
+      <div id="token-box" class="token-box" hidden>
+        <p><strong>Jeton du bracelet <span id="token-uid"></span></strong> — copiez-le maintenant dans <code>DEVICE_TOKEN</code> du firmware, il ne sera plus affiché.</p>
+        <div class="input-with-button">
+          <input id="token-value" readonly spellcheck="false">
+          <button type="button" id="token-copy">Copier</button>
+          <button type="button" id="token-close">Fermer</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table" id="devices-table">
+          <thead><tr><th>Identifiant</th><th>Porté par</th><th>Dernière mesure</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="muted" id="devices-empty">Aucun bracelet enregistré.</p>
+      <h3>Ajouter un bracelet</h3>
+      <form id="device-form" class="form-row">
+        <label class="field"><span>Identifiant (DEVICE_ID du firmware)</span>
+          <input id="d-uid" required maxlength="64" pattern="[A-Za-z0-9_\-]+" placeholder="bracelet-02" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="field"><span>Porté par</span><select id="d-owner"></select></label>
+        <button type="submit" class="primary">Ajouter et créer le jeton</button>
+      </form>
+    </section>
+
+    <!-- ---------- caregiver access ---------- -->
+    <section class="card">
+      <h2>Accès des accompagnants</h2>
+      <p class="muted">Un accompagnant voit les mesures et les alertes des personnes listées ici. L’utilisateur peut aussi donner ou retirer ces accès lui-même.</p>
+      <table class="table" id="links-table">
+        <thead><tr><th>Utilisateur</th><th>Accompagnant</th><th>Depuis le</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="muted" id="links-empty">Aucun accès pour l’instant.</p>
+      <h3>Donner un accès</h3>
+      <form id="link-form" class="form-row">
+        <label class="field"><span>Utilisateur suivi</span><select id="l-user" required></select></label>
+        <label class="field"><span>Accompagnant</span><select id="l-caregiver" required></select></label>
+        <button type="submit" class="primary">Donner l’accès</button>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="pw-dialog">
+    <form id="pw-dialog-form" method="dialog" class="form-grid">
+      <h2>Nouveau mot de passe</h2>
+      <p class="muted" id="pw-dialog-who"></p>
+      <label class="field"><span>Mot de passe (12 caractères minimum)</span>
+        <span class="input-with-button">
+          <input id="pw-dialog-value" required minlength="12" autocomplete="new-password" spellcheck="false">
+          <button type="button" id="pw-dialog-generate">Générer</button>
+        </span>
+      </label>
+      <p class="muted small">La personne sera déconnectée de tous ses appareils.</p>
+      <div class="dialog-actions">
+        <button type="button" id="pw-dialog-cancel">Annuler</button>
+        <button type="submit" class="primary" value="ok">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="common.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
