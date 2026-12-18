@@ -15,6 +15,9 @@ const ALERT_TYPES = {
   bpm_low: "BPM bas",
   device: "Signalée par le bracelet",
   ai: "Anomalie (IA)",
+  spo2_low: "SpO2 bas",
+  battery: "Batterie faible",
+  signal: "Capteur mal placé",
 };
 
 const params = new URLSearchParams(location.search);

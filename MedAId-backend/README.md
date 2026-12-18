@@ -46,7 +46,7 @@ wrist-angle charts over 15 min to 7 days, alerts (mark as seen), data table and 
 - Changing a password, a role or deactivating an account signs that person out everywhere.
 - A bracelet you may not see answers 404, exactly like one that does not exist.
 - Caregiver access = a row in `consents`; withdrawing it sets `revoked_at` (kept as a record).
-- Existing databases are upgraded on startup (new columns `users.name`, `users.active`, new table `sessions`).
+- Existing databases are upgraded on startup (new columns and tables are added, data is kept).
 
 SQLite is used by default. For MySQL: create the DB (`schema.sql` or empty `CREATE DATABASE medaid`),
 copy `.env.example` to `.env` and set `DATABASE_URL`. Tables are created on startup.
@@ -105,6 +105,34 @@ void sendMeasure(int bpm, float angle, float acc, bool alerte) {
 
 Sample motion at 50 Hz (P4), but **send about once per second**: max `acc` and mean `angle` over that second, plus the current BPM.
 Send an extra POST immediately when an alert fires. 50 HTTPS requests/s would drain the battery and miss P7.
+
+## Mobile app of the other group (`/mobile`)
+
+`app/mobile.py` answers the requests of the other group's Android app (Flutter project
+`medaid_gateway`, file `MedAid-app-ble-debug.apk`) with the same paths and JSON as their own
+server, on top of our database. Their app has no server setting: it must be built with our address:
+
+```bash
+flutter build apk --debug --dart-define=MEDAID_API_URL=http://<PC IPv4>:8000/mobile
+```
+
+| Their app | Our backend |
+|---|---|
+| patient / caregiver / admin | `user` / `caregiver` / `admin` (same accounts as the website) |
+| hospital staff, hospitals | not supported: empty lists, `501` when adding |
+| sign-up (`/auth/register`) | open to patients and caregivers; `ALLOW_REGISTRATION=0` in `.env` closes it |
+| bearer access token (1 h) + refresh token (30 days, works once) | stored hashed in `sessions` / `refresh_tokens` |
+| invite code (patient) → follow (caregiver) | 8 characters, 24 h, one use → a row in `consents` |
+| bracelet added in the app | a row in `devices` (`app-xxxxxx`); readings without a bracelet id go to `phone-<id>` |
+| reading (`/measurements`, `/measurements/batch`) | a row in `measures` (+ `positions` if the phone sent its location) |
+| alert with "Are you OK?" countdown | `alerts.status`: `countdown` (10 s) → `cancelled` (I'm OK) or `sent`; `escalated` after 5 min unacknowledged; history in `alert_events` |
+
+- Alert rules for their readings: BPM > `BPM_HIGH` (unless `activity` = intense), BPM < `BPM_LOW`
+  (unless asleep), SpO2 ≤ `SPO2_LOW` (91), `fall_suspected`, signal quality < 50, battery ≤ 15 / 5 %.
+  The same code is not raised twice within 2 minutes (30 for battery and signal).
+- Our watch's readings and alerts show in their app too. Values our watch does not measure
+  (SpO2, temperature, and BPM with no finger on the sensor) are sent as `null`.
+- Their alerts and readings show on our website (BPM charts and alert list).
 
 ## Site pages (`site/`)
 

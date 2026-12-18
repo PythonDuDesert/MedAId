@@ -1,5 +1,7 @@
 -- MedAId - MySQL schema (MySQL 8+)
 -- The app creates these tables automatically; this file is for reference / phpMyAdmin import.
+-- Tables used only by the mobile app (alert_events, refresh_tokens, invites, profiles, positions)
+-- and the newer columns are not listed here: see app/db.py, they are created on startup.
 
 CREATE DATABASE IF NOT EXISTS medaid CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE medaid;

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from .auth import current_user, device_for, router as auth_router, visible_devices
 from .db import Alert, Device, Measure, User, get_db, init_db, utcnow
+from .mobile import router as mobile_router
 
 # Alert thresholds (P3: ~2.5 g; F1: extreme BPM) - tune after breadboard tests
 ACC_ALERT_G = float(os.getenv("ACC_ALERT_G", 2.5))
@@ -32,6 +33,7 @@ app.add_middleware(
 
 
 app.include_router(auth_router)
+app.include_router(mobile_router)   # the other group's Android app, under /mobile (see mobile.py)
 
 
 @app.on_event("startup")
