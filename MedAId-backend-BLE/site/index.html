@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MedAId — Suivi du bracelet</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+</head>
+<body class="viz-root">
+  <header class="topbar">
+    <div class="brand">MedAId</div>
+    <form id="device-form" class="device-form">
+      <label for="device">Bracelet</label>
+      <input id="device" name="device" autocomplete="off" spellcheck="false">
+      <button type="submit">Afficher</button>
+    </form>
+    <div id="status" class="status" role="status" aria-live="polite">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="status-label" class="status-label">Connexion…</span>
+      <span id="status-detail" class="muted"></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="card ble-card" aria-labelledby="ble-title">
+      <div class="ble-heading">
+        <div>
+          <h2 id="ble-title">Connexion Bluetooth du bracelet</h2>
+          <p class="muted ble-description">Connexion directe à l’ESP32, indépendante du Wi-Fi et du backend.</p>
+        </div>
+        <div class="ble-actions">
+          <button type="button" id="ble-connect" class="primary-button">Connecter en Bluetooth</button>
+          <button type="button" id="ble-disconnect" disabled>Déconnecter</button>
+        </div>
+      </div>
+      <div class="ble-state" id="ble-state" data-state="idle" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="ble-state-label">Bluetooth non connecté</span>
+        <span id="ble-device-name" class="muted"></span>
+      </div>
+      <div class="ble-values">
+        <div class="ble-value"><span>BPM reçus</span><strong id="ble-bpm">--</strong></div>
+        <div class="ble-value"><span>Accélération</span><strong id="ble-acc">-- <small>g</small></strong></div>
+        <div class="ble-value"><span>Inclinaison</span><strong id="ble-angle">-- <small>°</small></strong></div>
+        <div class="ble-value"><span>État / alerte</span><strong id="ble-alert">En attente</strong></div>
+      </div>
+      <div class="ble-footer">
+        <span id="ble-axes" class="muted">Axes : X -- · Y -- · Z -- m/s²</span>
+        <span id="ble-last-seen" class="muted">Aucune donnée reçue</span>
+      </div>
+      <p class="ble-help muted">Nécessite Chrome ou Edge sur ordinateur. Le firmware ESP32 devra exposer le service BLE MedAId et envoyer des notifications JSON.</p>
+    </section>
+
+    <div class="filters">
+      <div class="segmented" role="group" aria-label="Période affichée">
+        <button type="button" data-range="900">15 min</button>
+        <button type="button" data-range="3600">1 h</button>
+        <button type="button" data-range="21600">6 h</button>
+        <button type="button" data-range="86400">24 h</button>
+        <button type="button" data-range="604800">7 jours</button>
+      </div>
+      <span id="updated" class="muted"></span>
+    </div>
+
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <section class="tiles" aria-label="Résumé">
+      <div class="tile">
+        <div class="tile-label">BPM actuel</div>
+        <div class="tile-value hero" id="kpi-now">--</div>
+        <div class="tile-sub muted" id="kpi-now-sub"></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">BPM moyen</div>
+        <div class="tile-value" id="kpi-avg">--</div>
+        <div class="tile-sub muted" id="kpi-avg-sub"></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Accélération max</div>
+        <div class="tile-value" id="kpi-acc">--</div>
+        <div class="tile-sub muted" id="kpi-acc-sub"></div>
+      </div>
+      <div class="tile">
+        <div class="tile-label">Alertes</div>
+        <div class="tile-value" id="kpi-alerts">0</div>
+        <div class="tile-sub muted" id="kpi-alerts-sub"></div>
+      </div>
+    </section>
+
+    <section class="card" id="charts">
+      <div class="chart-block">
+        <h2>Fréquence cardiaque <span class="unit">BPM</span></h2>
+        <p class="muted">Moyenne par intervalle · zone claire = min–max · <span class="key-alert" aria-hidden="true"></span> alerte</p>
+        <div class="plot"><canvas id="c-bpm" aria-label="Fréquence cardiaque dans le temps" role="img"></canvas><div class="empty" hidden>Aucune mesure sur cette période</div></div>
+      </div>
+      <div class="chart-block">
+        <h2>Accélération <span class="unit">g</span></h2>
+        <p class="muted">Pic par intervalle (≈ 1 g au repos) · <span class="key-alert" aria-hidden="true"></span> alerte</p>
+        <div class="plot"><canvas id="c-acc" aria-label="Accélération dans le temps" role="img"></canvas><div class="empty" hidden>Aucune mesure sur cette période</div></div>
+      </div>
+      <div class="chart-block">
+        <h2>Inclinaison du poignet <span class="unit">°</span></h2>
+        <p class="muted">Angle moyen par intervalle</p>
+        <div class="plot"><canvas id="c-angle" aria-label="Inclinaison du poignet dans le temps" role="img"></canvas><div class="empty" hidden>Aucune mesure sur cette période</div></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Alertes sur la période</h2>
+      <table class="table" id="alerts-table">
+        <thead><tr><th>Heure</th><th>Type</th><th class="num">Valeur</th><th>État</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="muted" id="alerts-empty">Aucune alerte sur cette période.</p>
+    </section>
+
+    <details class="card">
+      <summary><h2>Tableau des données</h2></summary>
+      <div class="table-tools">
+        <span class="muted" id="table-info"></span>
+        <button type="button" id="csv">Exporter en CSV</button>
+      </div>
+      <div class="table-wrap">
+        <table class="table" id="data-table">
+          <thead><tr><th>Heure</th><th class="num">BPM moy.</th><th class="num">BPM min</th><th class="num">BPM max</th><th class="num">Acc. max (g)</th><th class="num">Angle (°)</th><th class="num">Mesures</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </details>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -16,9 +16,9 @@ const char* password = "";
 
 // ---------- Backend (voir MedAId-backend/README.md) ----------
 // Adresse IP du PC qui fait tourner l'API (ipconfig -> "Adresse IPv4"), pas localhost.
-const char* SERVER_URL = "http://192.168.0.23:8000/api/v1/measures";
+const char* SERVER_URL = "http://10.174.118.240:8000/api/v1/measures";
 const char* DEVICE_ID = "bracelet-01";
-const char* DEVICE_TOKEN = "YFPiMyjZTBtuqTu6O26iyAQCSRlwn3P2";   // affiché par: python register_device.py bracelet-01
+const char* DEVICE_TOKEN = "zdB5jMA839nRTNsNZ159jJF1Tzckg3GN";   // affiché par: python register_device.py bracelet-01
 
 // ---------- Broches et réglages ----------
 #define PIN_SDA 21
