@@ -1,3 +1,6 @@
+// MedAId - bracelet ESP32
+// Arduino IDE : Outils > Partition Scheme > "Huge APP (3MB No OTA/1MB SPIFFS)".
+// Avec le Bluetooth (ble_app.h), le programme ne tient plus dans le schéma par défaut.
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SSD1306.h>
@@ -10,6 +13,7 @@
 #include <math.h>
 #include "MAX30105.h"
 #include "heartRate.h"
+#include "ble_app.h"   // Bluetooth pour l'appli Android de l'autre groupe
 
 const char* ssid = "Trojan Horse";
 const char* password = "";
@@ -140,6 +144,8 @@ void pageAccueil() {
   else {
     display.print("Wi-Fi non connecte");
   }
+  display.setCursor(0, 30);
+  display.print(appble::connecte ? "Appli connectee" : appble::nom);
 }
 
 void pageBpm() {
@@ -181,9 +187,28 @@ void pageAccel() {
   display.setCursor(0, 44); display.print("Z:"); display.print(az, 1);
 }
 
+// Alerte demandée par l'appli (Bluetooth): remplace la page courante
+void pageAlerte() {
+  uint8_t a = appble::alerte;
+  display.setTextSize(2);
+  display.setCursor(0, 0);
+  display.print(a == ALERTE_ROUGE ? "ALERTE" : a == ALERTE_JAUNE ? "A VERIFIER" : "BRACELET");
+  display.setTextSize(1);
+  display.setCursor(0, 24);
+  if (a == ALERTE_TECHNIQUE) {
+    display.print("Verifiez le bracelet");
+    display.setCursor(0, 36); display.print("dans l'appli.");
+  } else {
+    display.print("Tout va bien ?");
+    display.setCursor(0, 40); display.print("Appuyez sur un bouton");
+    display.setCursor(0, 52); display.print("pour repondre OUI.");
+  }
+}
+
 void afficher() {
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
+  if (appble::alerte != ALERTE_AUCUNE) { pageAlerte(); display.display(); return; }
   if (page == 0)      pageAccueil();
   else if (page == 1) pageBpm();
   else                pageAccel();
@@ -195,6 +220,14 @@ void afficher() {
 void gererBoutons() {
   static unsigned long dernierAppui = 0;
   if (millis() - dernierAppui < 200) return;   // anti-rebond
+  bool appui = digitalRead(BTN_RIGHT) == LOW || digitalRead(BTN_LEFT) == LOW;
+  // Pendant une alerte de l'appli, un bouton = "je vais bien" (comme le bouton de leur bracelet)
+  if (appui && (appble::alerte == ALERTE_ROUGE || appble::alerte == ALERTE_JAUNE)) {
+    appble::envoyerEvenement(1);
+    appble::alerte = ALERTE_AUCUNE;
+    dernierAppui = millis(); besoinAffichage = true;
+    return;
+  }
   if (digitalRead(BTN_RIGHT) == LOW) {
     page = (page + 1) % NB_PAGES;
     dernierAppui = millis(); besoinAffichage = true;
@@ -212,6 +245,10 @@ void battementLed(unsigned long now) {
 }
 
 void gererLed(unsigned long now) {
+  if (appble::alerte == ALERTE_ROUGE) {          // alerte rouge: la LED clignote vite
+    digitalWrite(LED_PIN, (now / 125) % 2);
+    return;
+  }
   if (ledAllumee && now - debutImpulsion >= IMPULSION_MS) {
     digitalWrite(LED_PIN, LOW);
     ledAllumee = false;
@@ -249,9 +286,32 @@ bool heureValide() {
   return time(nullptr) > 1700000000;   // NTP synchronisé (sinon on est en 1970)
 }
 
-// Ferme la fenêtre d'une seconde et la passe à la tâche d'envoi
+// Activité de la seconde écoulée, d'après le pic d'accélération (≈ 1 g au repos)
+Activite activiteFenetre() {
+  if (fenN == 0) return ACT_REPOS;
+  float ecart = fabsf(fenMaxG - 1.0f);
+  if (ecart < 0.05f) return ACT_IMMOBILE;
+  if (ecart < 0.25f) return ACT_REPOS;
+  if (ecart < 0.8f)  return ACT_LEGERE;
+  return ACT_INTENSE;
+}
+
+// Qualité du signal cardiaque pour l'appli: capteur absent -> rien à signaler (100),
+// doigt posé -> 90, capteur présent sans doigt -> 20 (l'appli dira "ajustez le bracelet").
+uint8_t qualiteSignal() {
+  if (!poulsOk) return 100;
+  return bpm > 0 ? 90 : 20;
+}
+
+// Ferme la fenêtre d'une seconde et l'envoie: par Wi-Fi directement au serveur, ou,
+// quand un téléphone est connecté en Bluetooth (ou sans Wi-Fi), par l'appli.
+// Jamais par les deux, pour ne pas enregistrer deux fois la même mesure.
 void cloturerFenetre(unsigned long now) {
-  if (heureValide()) {
+  bool parWifi = !appble::connecte && heureValide() && WiFi.status() == WL_CONNECTED;
+  uint8_t paquet[17];
+  appble::construireMesure(paquet, bpm, fenAlerte, activiteFenetre(), qualiteSignal());
+  appble::envoyerMesure(paquet, parWifi);
+  if (parWifi) {
     Mesure m;
     m.t = (uint32_t)time(nullptr);
     m.bpm = bpm;                                       // 0 = pas de doigt -> null
@@ -288,6 +348,7 @@ void lireMPU(unsigned long now) {
     if (now - dernierAlerteImm >= PAUSE_ALERTE_MS) {  // envoi immédiat, sans attendre la fin de la seconde
       dernierAlerteImm = now;
       cloturerFenetre(now);
+      appble::envoyerEvenement(2);                       // événement "chute" pour l'appli
     }
   }
 }
@@ -407,6 +468,9 @@ void setup() {
   // Heure UTC par NTP (se synchronise aussi plus tard si le Wi-Fi arrive après)
   configTime(0, 0, "pool.ntp.org", "time.google.com");
 
+  // Bluetooth pour l'appli Android (fonctionne aussi sans Wi-Fi)
+  appble::demarrer();
+
   server.on("/", handleRoot);
   server.on("/data", handleData);
   server.begin();
@@ -424,13 +488,16 @@ void loop() {
   lirePouls(now);
   lireMPU(now);
   gererLed(now);
+  if (appble::alerteChangee) { appble::alerteChangee = false; besoinAffichage = true; }
   rafraichirEcran(now);
   if (now - fenDebut >= FENETRE_MS) cloturerFenetre(now);
+  appble::viderGarde();
 
   static unsigned long dernierLog = 0;
   if (now - dernierLog >= 500) {
     dernierLog = now;
-    Serial.printf("page=%d BPM=%d | X:%.2f Y:%.2f Z:%.2f | heure %s | envoi %d\n",
-                  page, bpm, ax, ay, az, heureValide() ? "OK" : "en attente NTP", dernierCodeHttp);
+    Serial.printf("page=%d BPM=%d | X:%.2f Y:%.2f Z:%.2f | heure %s | envoi %d | appli %s\n",
+                  page, bpm, ax, ay, az, heureValide() ? "OK" : "en attente NTP", dernierCodeHttp,
+                  appble::connecte ? "connectee" : "non");
   }
 }

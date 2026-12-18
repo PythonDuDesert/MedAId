@@ -103,6 +103,21 @@ void sendMeasure(int bpm, float angle, float acc, bool alerte) {
 }
 ```
 
+### Bluetooth (the other group's app)
+
+The firmware also speaks the other group's Bluetooth protocol (`MedAI-code/sketch/ble_app.h`):
+it advertises as `MedAid-XXXX` with service `7d3a0001-…`, sends a 17-byte measurement packet
+per second and a 10-byte event packet ("I'm OK" = either button during an alert), and shows the
+alert their app writes on the OLED (red alert: the LED blinks).
+
+- While a phone is connected over Bluetooth, the watch stops posting over Wi-Fi: the phone forwards
+  the readings to `/mobile`, so nothing is stored twice. With neither Wi-Fi nor phone, the last
+  60 s are kept and sent to the phone (with their age) when it subscribes.
+- No SpO2, no temperature, no battery level: sent as "no value". Signal quality: 100 without a
+  heart sensor, 90 with a finger on it, 20 without (their app then says "adjust your bracelet").
+- **Arduino IDE: Tools > Partition Scheme > "Huge APP (3MB No OTA/1MB SPIFFS)"** — with Bluetooth
+  the program is 1.9 MB and no longer fits the default scheme.
+
 Sample motion at 50 Hz (P4), but **send about once per second**: max `acc` and mean `angle` over that second, plus the current BPM.
 Send an extra POST immediately when an alert fires. 50 HTTPS requests/s would drain the battery and miss P7.
 
