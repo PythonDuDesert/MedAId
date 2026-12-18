@@ -10,6 +10,10 @@ Conseil : mettre les fausses données sur un bracelet à part appelé
 de la vraie montre, qui utilise "bracelet-01".
 
 
+python -m venv .venv
+
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+
 ---------------------------------------------------------------------
 0. LANCER LE SERVEUR (dans les deux cas)
 ---------------------------------------------------------------------
