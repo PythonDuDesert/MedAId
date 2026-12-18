@@ -1,0 +1,160 @@
+MEDAID - GUIDE DE LANCEMENT
+===========================
+
+Toutes les commandes se lancent depuis ce dossier :
+
+    C:\Users\PC_OLIVIER\Documents\GitHub\MedAId\MedAId-backend
+
+Conseil : mettre les fausses données sur un bracelet à part appelé
+"bracelet-demo", pour qu'elles ne se mélangent jamais avec les données
+de la vraie montre, qui utilise "bracelet-01".
+
+
+python -m venv .venv
+
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+
+---------------------------------------------------------------------
+0. LANCER LE SERVEUR (dans les deux cas)
+---------------------------------------------------------------------
+
+Ouvrir une fenêtre PowerShell et la laisser ouverte :
+
+    cd C:\Users\PC_OLIVIER\Documents\GitHub\MedAId\MedAId-backend
+    .venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+Puis ouvrir le site dans le navigateur :
+
+    http://localhost:8000
+
+"--host 0.0.0.0" permet à la montre de joindre le PC par le Wi-Fi.
+La première fois, Windows peut demander d'autoriser Python dans le
+pare-feu : cocher "Réseaux privés" et autoriser.
+
+
+---------------------------------------------------------------------
+A. DONNÉES DE TEST (sans la montre)
+---------------------------------------------------------------------
+
+Lancer ces commandes dans une DEUXIÈME fenêtre PowerShell, pendant que
+le serveur tourne (toujours dans le dossier MedAId-backend).
+
+Une seule fois : créer le bracelet de démo.
+La commande affiche un jeton (token) : le copier, il sert à l'option 2.
+
+    .venv\Scripts\python.exe register_device.py bracelet-demo
+
+
+OPTION 1 - Une journée simulée complète
+(24 h d'historique, écrites en 30 secondes environ)
+
+    .venv\Scripts\python.exe seed_test_data.py --device bracelet-demo
+
+Pour tout effacer et recommencer :
+
+    .venv\Scripts\python.exe seed_test_data.py --device bracelet-demo --clear
+
+
+OPTION 2 - Une fausse montre qui envoie en direct, une mesure par seconde
+(arrêter avec Ctrl+C)
+
+Remplacer TOKEN par le jeton affiché plus haut.
+"--backfill 60" envoie aussi les 60 dernières minutes d'historique au
+démarrage.
+
+    .venv\Scripts\python.exe simulate_device.py --device bracelet-demo --token TOKEN --backfill 60
+
+
+Voir les données de démo :
+
+    http://localhost:8000/?device=bracelet-demo
+
+(ou taper bracelet-demo dans la case "Bracelet" du site).
+Quand l'option 2 tourne, le statut affiche "En ligne".
+
+
+---------------------------------------------------------------------
+B. LA VRAIE MONTRE
+---------------------------------------------------------------------
+
+1. Trouver l'adresse IP du PC
+
+       ipconfig
+
+   Chercher la ligne "Adresse IPv4" sous la carte Wi-Fi,
+   par exemple 192.168.1.20
+
+
+2. Créer un jeton pour la montre
+
+       .venv\Scripts\python.exe register_device.py bracelet-01
+
+   ATTENTION : à chaque exécution, cette commande crée un nouveau jeton
+   et l'ancien ne marche plus. La lancer une seule fois, puis reflasher
+   la montre avec le nouveau jeton.
+
+
+3. Modifier le sketch, en haut du fichier :
+
+      C:\Users\PC_OLIVIER\Documents\GitHub\MedAId\MedAId-git\MedAI-code\sketch\sketch.ino
+
+       const char* ssid     = "nom de ton Wi-Fi";
+       const char* password = "mot de passe du Wi-Fi";
+       const char* SERVER_URL   = "http://192.168.1.20:8000/api/v1/measures";  // IP de l'étape 1
+       const char* DEVICE_ID    = "bracelet-01";
+       const char* DEVICE_TOKEN = "le jeton de l'étape 2";
+
+   La montre et le PC doivent être sur le MÊME réseau Wi-Fi, en 2,4 GHz.
+
+
+4. Téléverser le sketch avec l'Arduino IDE, puis ouvrir le Moniteur
+   série à 115200 bauds.
+   Quand tout marche, chaque ligne se termine par :
+
+       heure OK | envoi 201
+
+
+5. (Facultatif) Effacer les anciennes données de test de bracelet-01,
+   pour que les vraies mesures ne se mélangent pas avec la journée
+   simulée ajoutée plus tôt :
+
+       .venv\Scripts\python.exe seed_test_data.py --device bracelet-01 --clear
+
+
+6. Ouvrir le site :
+
+       http://localhost:8000/?device=bracelet-01
+
+   Le statut doit passer à "En ligne" en quelques secondes.
+
+
+---------------------------------------------------------------------
+EN CAS DE PROBLÈME : regarder le Moniteur série
+---------------------------------------------------------------------
+
+  envoi 201
+      Ça marche.
+
+  envoi 401
+      Mauvais jeton ou mauvais identifiant : refaire l'étape 2 et
+      téléverser à nouveau le sketch.
+
+  envoi -1 (ou un autre nombre négatif)
+      La montre n'arrive pas à joindre le PC : vérifier l'IP, le
+      pare-feu, et que les deux sont sur le même Wi-Fi.
+
+  heure en attente NTP
+      Pas encore d'accès Internet sur ce Wi-Fi. Les mesures ne partent
+      qu'une fois l'heure reçue.
+
+  envoi 0
+      Rien d'envoyé pour l'instant (connexion en cours).
+
+
+---------------------------------------------------------------------
+À SAVOIR
+---------------------------------------------------------------------
+
+Aucune donnée n'a encore été envoyée depuis la vraie montre. Le
+firmware compile, et le serveur et le site marchent avec des données
+simulées, mais l'étape B.4 sera le premier vrai test.
